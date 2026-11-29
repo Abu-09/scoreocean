@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  /* Brand palette */
+  --color-ocean-50: #eff9ff;
+  --color-ocean-100: #def2ff;
+  --color-ocean-200: #b6e8ff;
+  --color-ocean-300: #75d8ff;
+  --color-ocean-400: #2cc3fe;
+  --color-ocean-500: #01aaf0;
+  --color-ocean-600: #0087ce;
+  --color-ocean-700: #006ba7;
+  --color-ocean-800: #065b8a;
+  --color-ocean-900: #0b4c72;
+  --color-ocean-950: #07304c;
+
+  /* Category token colors */
+  --color-platinum: #E5E4E2;
+  --color-gold: #FFD700;
+  --color-silver: #C0C0C0;
+  --color-bronze: #CD7F32;
+
+  /* Animations */
+  --animate-pulse-slow: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+  --animate-bid-flash: bidFlash 0.5s ease-in-out;
+  --animate-slide-up: slideUp 0.3s ease-out;
+
+  @keyframes bidFlash {
+    0%, 100% { background-color: transparent; }
+    50% { background-color: rgb(255 215 0 / 0.3); }
+  }
+
+  @keyframes slideUp {
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+}
+
+/* Base styles */
+*, *::before, *::after {
+  border-color: var(--color-border, rgb(226 232 240));
+}
+
+body {
+  background-color: var(--color-background, #fff);
+  color: var(--color-foreground, #0f172a);
+  font-feature-settings: 'rlig' 1, 'calt' 1;
+}
+
+/* Overlay / broadcast */
+.overlay-bg {
+  background: linear-gradient(135deg, rgba(0, 0, 0, 0.92) 0%, rgba(5, 48, 76, 0.95) 100%);
+}
+
+/* Auction glow effects */
+.bid-glow {
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.4), 0 0 40px rgba(255, 215, 0, 0.1);
+}
+
+.player-card-glow {
+  box-shadow: 0 0 30px rgba(1, 170, 240, 0.3), 0 4px 24px rgba(0, 0, 0, 0.3);
+}
+
+/* Timer urgency */
+.timer-normal  { color: #4ade80; }
+.timer-warning { color: #facc15; }
+.timer-critical { color: #ef4444; animation: pulse 1s infinite; }
+
+/* Category badge gradients */
+.badge-platinum { background: linear-gradient(135deg, #e0e0e0, #c8c8c8); color: #333; }
+.badge-gold     { background: linear-gradient(135deg, #FFD700, #FFA500); color: #333; }
+.badge-silver   { background: linear-gradient(135deg, #C0C0C0, #A8A8A8); color: #333; }
+.badge-bronze   { background: linear-gradient(135deg, #CD7F32, #A0522D); color: white; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: rgb(241 245 249); }
+::-webkit-scrollbar-thumb { background: rgb(203 213 225); border-radius: 9999px; }

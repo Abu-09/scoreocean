@@ -1,0 +1,369 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── USERS ───────────────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  phone         String?
+  passwordHash  String?
+  role          UserRole  @default(PLAYER)
+  avatar        String?
+  isVerified    Boolean   @default(false)
+  isActive      Boolean   @default(true)
+  googleId      String?   @unique
+  facebookId    String?   @unique
+  otpSecret     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  createdTournaments Tournament[]
+  createdAuctions    Auction[]
+  ownedTeams         Team[]       @relation("TeamOwner")
+  playerProfile      PlayerProfile?
+  organizationProfile OrganizationProfile?
+  auctionLogs        AuctionLog[]
+  bids               Bid[]
+
+  @@unique([phone], map: "users_phone_unique")
+  @@map("users")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  AUCTIONEER
+  TEAM_OWNER
+  SPECTATOR
+  SCORER
+  PLAYER
+  ORGANIZATION
+}
+
+// ─── PLAYER PROFILE ──────────────────────────────────────────────────────────
+
+model PlayerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primarySport  String
+  position      String?
+  playingStyle  String?
+  bio           String?  @db.Text
+  age           Int?
+  gender        String?
+  city          String?
+  state         String?
+  country       String   @default("India")
+  isOverseas    Boolean  @default(false)
+  jerseyNumber  Int?
+  stats         Json?    // flexible per-sport stats
+  sorRating     Float    @default(0)  // Score Ocean Rating
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("player_profiles")
+}
+
+// ─── ORGANIZATION PROFILE ────────────────────────────────────────────────────
+
+model OrganizationProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgType     String?  // School, Academy, Club, Association
+  website     String?
+  city        String?
+  state       String?
+  country     String   @default("India")
+  isVerified  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("organization_profiles")
+}
+
+// ─── TOURNAMENTS ─────────────────────────────────────────────────────────────
+
+model Tournament {
+  id                 String            @id @default(cuid())
+  name               String
+  description        String?           @db.Text
+  sport              String
+  format             TournamentFormat  @default(LEAGUE)
+  logoUrl            String?
+  venue              String?
+  city               String?
+  state              String?
+  startDate          DateTime?
+  endDate            DateTime?
+  registrationDeadline DateTime?
+  maxTeams           Int?
+  registrationFee    Float             @default(0)
+  prizePool          Float             @default(0)
+  currencyUnit       String            @default("₹")
+  rules              String?           @db.Text
+  rulebookUrl        String?
+  status             TournamentStatus  @default(DRAFT)
+  createdById        String
+  createdBy          User              @relation(fields: [createdById], references: [id])
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  // Relations
+  auctions           Auction[]
+  teams              Team[]
+  matches            Match[]
+
+  @@map("tournaments")
+}
+
+enum TournamentFormat {
+  LEAGUE
+  KNOCKOUT
+  GROUP_KNOCKOUT
+}
+
+enum TournamentStatus {
+  DRAFT
+  REGISTRATION_OPEN
+  REGISTRATION_CLOSED
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+// ─── AUCTIONS ────────────────────────────────────────────────────────────────
+
+model Auction {
+  id           String        @id @default(cuid())
+  tournamentId String
+  tournament   Tournament    @relation(fields: [tournamentId], references: [id])
+  name         String
+  description  String?       @db.Text
+  sport        String
+  mode         AuctionMode   @default(TRIAL)
+  status       AuctionStatus @default(DRAFT)
+  publicCode   String        @unique
+  settings     Json          // AuctionSettings stored as JSON
+  startTime    DateTime?
+  endTime      DateTime?
+  createdById  String
+  createdBy    User          @relation(fields: [createdById], references: [id])
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  // Relations
+  teams            Team[]
+  players          AuctionPlayer[]
+  categories       PlayerCategory[]
+  queue            AuctionQueue[]
+  bids             Bid[]
+  soldRecords      SoldRecord[]
+  logs             AuctionLog[]
+
+  @@map("auctions")
+}
+
+enum AuctionMode {
+  TRIAL
+  LIVE
+}
+
+enum AuctionStatus {
+  DRAFT
+  SCHEDULED
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+// ─── PLAYER CATEGORIES ───────────────────────────────────────────────────────
+
+model PlayerCategory {
+  id           String   @id @default(cuid())
+  auctionId    String
+  auction      Auction  @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  name         String
+  color        String   @default("#FFD700")
+  baseBid      Float
+  bidIncrement Float
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  players      AuctionPlayer[]
+
+  @@map("player_categories")
+}
+
+// ─── AUCTION PLAYERS ─────────────────────────────────────────────────────────
+
+model AuctionPlayer {
+  id           String       @id @default(cuid())
+  auctionId    String
+  auction      Auction      @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  categoryId   String?
+  category     PlayerCategory? @relation(fields: [categoryId], references: [id])
+  name         String
+  photo        String?
+  sport        String
+  role         String?
+  country      String?
+  isOverseas   Boolean      @default(false)
+  baseBid      Float?       // override category base if set
+  status       PlayerStatus @default(AVAILABLE)
+  jerseyNumber Int?
+  age          Int?
+  stats        Json?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  bids         Bid[]
+  soldRecord   SoldRecord?
+  queueEntry   AuctionQueue?
+
+  @@map("auction_players")
+}
+
+enum PlayerStatus {
+  AVAILABLE
+  IN_AUCTION
+  SOLD
+  UNSOLD
+  WITHDRAWN
+}
+
+// ─── TEAMS ───────────────────────────────────────────────────────────────────
+
+model Team {
+  id             String     @id @default(cuid())
+  auctionId      String?
+  auction        Auction?   @relation(fields: [auctionId], references: [id])
+  tournamentId   String
+  tournament     Tournament @relation(fields: [tournamentId], references: [id])
+  name           String
+  shortName      String?
+  logo           String?
+  color          String?
+  ownerId        String?
+  owner          User?      @relation("TeamOwner", fields: [ownerId], references: [id])
+  purseTotal     Float      @default(0)
+  purseSpent     Float      @default(0)
+  purseRemaining Float      @default(0)
+  playerCount    Int        @default(0)
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  bids           Bid[]
+  soldPlayers    SoldRecord[]
+  homeMatches    Match[]    @relation("HomeTeam")
+  awayMatches    Match[]    @relation("AwayTeam")
+
+  @@map("teams")
+}
+
+// ─── AUCTION QUEUE ────────────────────────────────────────────────────────────
+
+model AuctionQueue {
+  id              String        @id @default(cuid())
+  auctionId       String
+  auction         Auction       @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  playerId        String        @unique
+  player          AuctionPlayer @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  position        Int
+  selectionMethod String        @default("SEQUENTIAL")
+  round           Int           @default(1)
+  completed       Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+
+  @@map("auction_queue")
+}
+
+// ─── BIDS ─────────────────────────────────────────────────────────────────────
+
+model Bid {
+  id        String        @id @default(cuid())
+  auctionId String
+  auction   Auction       @relation(fields: [auctionId], references: [id])
+  playerId  String
+  player    AuctionPlayer @relation(fields: [playerId], references: [id])
+  teamId    String
+  team      Team          @relation(fields: [teamId], references: [id])
+  userId    String?
+  user      User?         @relation(fields: [userId], references: [id])
+  amount    Float
+  createdAt DateTime      @default(now())
+
+  @@map("bids")
+}
+
+// ─── SOLD RECORDS ────────────────────────────────────────────────────────────
+
+model SoldRecord {
+  id          String        @id @default(cuid())
+  auctionId   String
+  auction     Auction       @relation(fields: [auctionId], references: [id])
+  playerId    String        @unique
+  player      AuctionPlayer @relation(fields: [playerId], references: [id])
+  teamId      String
+  team        Team          @relation(fields: [teamId], references: [id])
+  soldAmount  Float
+  round       Int           @default(1)
+  soldAt      DateTime      @default(now())
+
+  @@map("sold_records")
+}
+
+// ─── AUCTION LOG ─────────────────────────────────────────────────────────────
+
+model AuctionLog {
+  id        String   @id @default(cuid())
+  auctionId String
+  auction   Auction  @relation(fields: [auctionId], references: [id])
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  eventType String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@map("auction_logs")
+}
+
+// ─── MATCHES (Scoring Phase) ─────────────────────────────────────────────────
+
+model Match {
+  id             String      @id @default(cuid())
+  tournamentId   String
+  tournament     Tournament  @relation(fields: [tournamentId], references: [id])
+  homeTeamId     String
+  homeTeam       Team        @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeamId     String
+  awayTeam       Team        @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  status         MatchStatus @default(UPCOMING)
+  venue          String?
+  scheduledAt    DateTime?
+  sport          String
+  format         String?
+  scorecardData  Json?
+  publicCode     String?     @unique
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@map("matches")
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  ABANDONED
+}
