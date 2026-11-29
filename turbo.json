@@ -1,17 +1,30 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["**/.env"],
-  "pipeline": {
+  "ui": "tui",
+  "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "outputs": [".next/**", "dist/**"]
+      "outputs": [".next/**", "dist/**"],
+      "env": [
+        "NEXT_PUBLIC_API_URL",
+        "NEXT_PUBLIC_SOCKET_URL",
+        "NEXT_PUBLIC_APP_URL",
+        "DATABASE_URL",
+        "JWT_SECRET"
+      ]
     },
     "dev": {
       "cache": false,
       "persistent": true
     },
-    "lint": { "outputs": [] },
-    "db:generate": { "cache": false },
-    "db:migrate": { "cache": false }
+    "lint": {
+      "outputs": []
+    },
+    "db:generate": {
+      "cache": false
+    },
+    "db:migrate": {
+      "cache": false
+    }
   }
 }
