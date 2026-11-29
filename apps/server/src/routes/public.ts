@@ -7,8 +7,9 @@ export const publicRouter = Router();
 // GET /api/public/auction/:code — public spectator data (no auth)
 publicRouter.get('/auction/:code', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const { code } = req.params as Record<string, string>;
     const auction = await prisma.auction.findUnique({
-      where: { publicCode: req.params.code },
+      where: { publicCode: code },
       include: {
         categories: { orderBy: { sortOrder: 'asc' } },
         teams: {
@@ -44,14 +45,10 @@ publicRouter.get('/auction/:code', async (req: Request, res: Response, next: Nex
 // GET /api/public/auction/:code/live — current live state (for overlay)
 publicRouter.get('/auction/:code/live', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const { code } = req.params as Record<string, string>;
     const auction = await prisma.auction.findUnique({
-      where: { publicCode: req.params.code },
-      select: {
-        id: true,
-        name: true,
-        status: true,
-        mode: true,
-        settings: true,
+      where: { publicCode: code },
+      include: {
         teams: {
           select: {
             id: true,

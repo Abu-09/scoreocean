@@ -1,8 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, Response, NextFunction, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { AppError } from './error-handler';
-import { prisma } from '../lib/prisma';
 
+// Extend the Express Request type properly so it's compatible with all overloads
 export interface AuthRequest extends Request {
   user?: {
     id: string;
@@ -11,10 +11,14 @@ export interface AuthRequest extends Request {
   };
 }
 
-export function authenticate(req: AuthRequest, _res: Response, next: NextFunction) {
+// Typed handler shorthand — avoids TS2769 on router.get/post/patch/delete
+export type AuthHandler = (req: AuthRequest, res: Response, next: NextFunction) => void | Promise<void>;
+
+export function authenticate(req: Request, _res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
-    return next(new AppError(401, 'No token provided', 'UNAUTHORIZED'));
+    next(new AppError(401, 'No token provided', 'UNAUTHORIZED'));
+    return;
   }
 
   const token = header.slice(7);
@@ -24,26 +28,29 @@ export function authenticate(req: AuthRequest, _res: Response, next: NextFunctio
       email: string;
       role: string;
     };
-    req.user = payload;
-    return next();
+    (req as AuthRequest).user = payload;
+    next();
   } catch {
-    return next(new AppError(401, 'Invalid or expired token', 'UNAUTHORIZED'));
+    next(new AppError(401, 'Invalid or expired token', 'UNAUTHORIZED'));
   }
 }
 
-export function requireRole(...roles: string[]) {
-  return (req: AuthRequest, _res: Response, next: NextFunction) => {
-    if (!req.user) {
-      return next(new AppError(401, 'Not authenticated', 'UNAUTHORIZED'));
+export function requireRole(...roles: string[]): RequestHandler {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const user = (req as AuthRequest).user;
+    if (!user) {
+      next(new AppError(401, 'Not authenticated', 'UNAUTHORIZED'));
+      return;
     }
-    if (!roles.includes(req.user.role)) {
-      return next(new AppError(403, 'Insufficient permissions', 'FORBIDDEN'));
+    if (!roles.includes(user.role)) {
+      next(new AppError(403, 'Insufficient permissions', 'FORBIDDEN'));
+      return;
     }
-    return next();
+    next();
   };
 }
 
-export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction) {
+export function optionalAuth(req: Request, _res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (header?.startsWith('Bearer ')) {
     const token = header.slice(7);
@@ -53,10 +60,10 @@ export function optionalAuth(req: AuthRequest, _res: Response, next: NextFunctio
         email: string;
         role: string;
       };
-      req.user = payload;
+      (req as AuthRequest).user = payload;
     } catch {
       // ignore — optional
     }
   }
-  return next();
+  next();
 }

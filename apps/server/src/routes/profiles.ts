@@ -1,8 +1,9 @@
-import { Router, Response, NextFunction } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/error-handler';
+import { h } from '../utils/route-handler';
 
 export const profileRouter = Router();
 
@@ -23,20 +24,23 @@ const playerProfileSchema = z.object({
   stats: z.record(z.union([z.string(), z.number()])).optional(),
 });
 
-// GET /api/profiles/player/:userId
-profileRouter.get('/player/:userId', async (req, res: Response, next: NextFunction) => {
+// GET /api/profiles/player/:userId  (public — no auth required)
+profileRouter.get('/player/:userId', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    const { userId } = req.params as Record<string, string>;
     const profile = await prisma.playerProfile.findUnique({
-      where: { userId: req.params.userId },
+      where: { userId },
       include: { user: { select: { id: true, name: true, email: true, avatar: true, createdAt: true } } },
     });
     if (!profile) throw new AppError(404, 'Player profile not found', 'NOT_FOUND');
     res.json({ success: true, data: profile });
-  } catch (err) { next(err); }
+  } catch (err) {
+    next(err);
+  }
 });
 
 // PUT /api/profiles/player — create or update own profile
-profileRouter.put('/player', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+profileRouter.put('/player', authenticate, h(async (req, res, next) => {
   try {
     const body = playerProfileSchema.parse(req.body);
     const profile = await prisma.playerProfile.upsert({
@@ -45,8 +49,10 @@ profileRouter.put('/player', authenticate, async (req: AuthRequest, res: Respons
       create: { userId: req.user!.id, ...body, stats: body.stats as any },
     });
     res.json({ success: true, data: profile });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 // ─── Organization Profile ─────────────────────────────────────────────────────
 
@@ -58,7 +64,7 @@ const orgProfileSchema = z.object({
   country: z.string().default('India'),
 });
 
-profileRouter.put('/organization', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+profileRouter.put('/organization', authenticate, h(async (req, res, next) => {
   try {
     const body = orgProfileSchema.parse(req.body);
     const profile = await prisma.organizationProfile.upsert({
@@ -67,15 +73,16 @@ profileRouter.put('/organization', authenticate, async (req: AuthRequest, res: R
       create: { userId: req.user!.id, ...body },
     });
     res.json({ success: true, data: profile });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 // ─── Notifications (in-app) ───────────────────────────────────────────────────
 
 // GET /api/profiles/notifications
-profileRouter.get('/notifications', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+profileRouter.get('/notifications', authenticate, h(async (req, res, next) => {
   try {
-    // Surface recent auction events as notifications for the user
     const logs = await prisma.auctionLog.findMany({
       where: { userId: req.user!.id },
       orderBy: { createdAt: 'desc' },
@@ -93,29 +100,31 @@ profileRouter.get('/notifications', authenticate, async (req: AuthRequest, res: 
     }));
 
     res.json({ success: true, data: notifications });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 function formatNotification(type: string, payload: any, auctionName?: string): string {
   const a = auctionName ?? 'auction';
   switch (type) {
-    case 'PLAYER_SOLD': return `Player sold for ${payload?.amount?.toLocaleString()} in ${a}`;
+    case 'PLAYER_SOLD':      return `Player sold for ${payload?.amount?.toLocaleString()} in ${a}`;
     case 'SETTINGS_UPDATED': return `Settings updated in ${a}`;
-    default: return `${type.replace(/_/g, ' ')} in ${a}`;
+    default:                 return `${type.replace(/_/g, ' ')} in ${a}`;
   }
 }
 
 // ─── Search players (Scout mode) ──────────────────────────────────────────────
 
 // GET /api/profiles/players/search?sport=&city=&role=&minAge=&maxAge=
-profileRouter.get('/players/search', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+profileRouter.get('/players/search', authenticate, h(async (req, res, next) => {
   try {
     const { sport, city, role, minAge, maxAge, q } = req.query as Record<string, string>;
 
     const where: any = {};
-    if (sport) where.primarySport = sport;
-    if (city) where.city = { contains: city };
-    if (role) where.position = { contains: role };
+    if (sport)             where.primarySport = sport;
+    if (city)              where.city         = { contains: city };
+    if (role)              where.position     = { contains: role };
     if (minAge || maxAge) {
       where.age = {};
       if (minAge) where.age.gte = parseInt(minAge);
@@ -131,11 +140,12 @@ profileRouter.get('/players/search', authenticate, async (req: AuthRequest, res:
       orderBy: { sorRating: 'desc' },
     });
 
-    // Filter by user name if q provided
     const filtered = q
       ? profiles.filter(p => p.user.name.toLowerCase().includes(q.toLowerCase()))
       : profiles;
 
     res.json({ success: true, data: filtered });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));

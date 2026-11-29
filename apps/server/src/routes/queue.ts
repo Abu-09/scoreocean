@@ -2,24 +2,27 @@ import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { h } from '../utils/route-handler';
 
 export const queueRouter = Router();
 
 // GET /api/queue?auctionId=
-queueRouter.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+queueRouter.get('/', authenticate, h(async (req, res, next) => {
   try {
-    const { auctionId } = req.query as { auctionId: string };
+    const { auctionId } = req.query as Record<string, string>;
     const queue = await prisma.auctionQueue.findMany({
       where: { auctionId },
       orderBy: { position: 'asc' },
       include: { player: { include: { category: true } } },
     });
     res.json({ success: true, data: queue });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 // POST /api/queue/build — build queue from all AVAILABLE players
-queueRouter.post('/build', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+queueRouter.post('/build', authenticate, h(async (req, res, next) => {
   try {
     const { auctionId, method } = z.object({
       auctionId: z.string(),
@@ -30,7 +33,7 @@ queueRouter.post('/build', authenticate, async (req: AuthRequest, res: Response,
     await prisma.auctionQueue.deleteMany({ where: { auctionId } });
 
     // Get all AVAILABLE players, ordered by category sortOrder
-    let players = await prisma.auctionPlayer.findMany({
+    const players = await prisma.auctionPlayer.findMany({
       where: { auctionId, status: 'AVAILABLE' },
       include: { category: true },
       orderBy: [{ category: { sortOrder: 'asc' } }, { name: 'asc' }],
@@ -62,11 +65,13 @@ queueRouter.post('/build', authenticate, async (req: AuthRequest, res: Response,
     });
 
     res.json({ success: true, data: queue });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 // PATCH /api/queue/reorder — drag-drop reorder
-queueRouter.patch('/reorder', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+queueRouter.patch('/reorder', authenticate, h(async (req, res, next) => {
   try {
     const { items } = z.object({
       items: z.array(z.object({ id: z.string(), position: z.number() })),
@@ -80,13 +85,18 @@ queueRouter.patch('/reorder', authenticate, async (req: AuthRequest, res: Respon
     );
 
     res.json({ success: true });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));
 
 // DELETE /api/queue/:id — remove one entry from queue
-queueRouter.delete('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+queueRouter.delete('/:id', authenticate, h(async (req, res, next) => {
   try {
-    await prisma.auctionQueue.delete({ where: { id: req.params.id } });
+    const { id } = req.params as Record<string, string>;
+    await prisma.auctionQueue.delete({ where: { id } });
     res.json({ success: true });
-  } catch (err) { next(err); }
-});
+  } catch (err) {
+    next(err);
+  }
+}));

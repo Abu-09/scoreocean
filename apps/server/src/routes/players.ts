@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/error-handler';
+import { h } from '../utils/route-handler';
 
 export const playerRouter = Router();
 
@@ -22,14 +23,14 @@ const playerSchema = z.object({
 });
 
 // GET /api/players?auctionId=&status=&categoryId=
-playerRouter.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.get('/', authenticate, h(async (req, res, next) => {
   try {
     const { auctionId, status, categoryId, search } = req.query as Record<string, string>;
     const where: any = {};
-    if (auctionId) where.auctionId = auctionId;
-    if (status) where.status = status;
-    if (categoryId) where.categoryId = categoryId;
-    if (search) where.name = { contains: search };
+    if (auctionId)   where.auctionId  = auctionId;
+    if (status)      where.status     = status;
+    if (categoryId)  where.categoryId = categoryId;
+    if (search)      where.name       = { contains: search };
 
     const players = await prisma.auctionPlayer.findMany({
       where,
@@ -41,10 +42,10 @@ playerRouter.get('/', authenticate, async (req: AuthRequest, res: Response, next
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // POST /api/players — ORGANIZATION + AUCTIONEER + SUPER_ADMIN can register players for auction
-playerRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
     const body = playerSchema.parse(req.body);
     const player = await prisma.auctionPlayer.create({
@@ -55,10 +56,10 @@ playerRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', '
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // POST /api/players/bulk — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-playerRouter.post('/bulk', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.post('/bulk', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
     const { auctionId, players } = z.object({
       auctionId: z.string(),
@@ -72,28 +73,34 @@ playerRouter.post('/bulk', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // GET /api/players/:id
-playerRouter.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.get('/:id', authenticate, h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const player = await prisma.auctionPlayer.findUnique({
-      where: { id: req.params.id },
-      include: { category: true, bids: { include: { team: true }, orderBy: { createdAt: 'desc' } }, soldRecord: { include: { team: true } } },
+      where: { id },
+      include: {
+        category: true,
+        bids: { include: { team: true }, orderBy: { createdAt: 'desc' } },
+        soldRecord: { include: { team: true } },
+      },
     });
     if (!player) throw new AppError(404, 'Player not found', 'NOT_FOUND');
     res.json({ success: true, data: player });
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // PATCH /api/players/:id — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-playerRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const body = playerSchema.partial().parse(req.body);
     const player = await prisma.auctionPlayer.update({
-      where: { id: req.params.id },
+      where: { id },
       data: { ...body, stats: body.stats as any },
       include: { category: true },
     });
@@ -101,14 +108,15 @@ playerRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // DELETE /api/players/:id — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-playerRouter.delete('/:id', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+playerRouter.delete('/:id', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
-    await prisma.auctionPlayer.delete({ where: { id: req.params.id } });
+    const { id } = req.params as Record<string, string>;
+    await prisma.auctionPlayer.delete({ where: { id } });
     res.json({ success: true, message: 'Player deleted' });
   } catch (err) {
     next(err);
   }
-});
+}));

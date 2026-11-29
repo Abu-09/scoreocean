@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { authenticate, requireRole, AuthRequest } from '../middleware/auth';
 import { AppError } from '../middleware/error-handler';
+import { h } from '../utils/route-handler';
 
 export const tournamentRouter = Router();
 
@@ -25,7 +26,7 @@ const createSchema = z.object({
 });
 
 // GET /api/tournaments
-tournamentRouter.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+tournamentRouter.get('/', authenticate, h(async (req, res, next) => {
   try {
     const { sport, status, page = '1', limit = '20' } = req.query as Record<string, string>;
     const skip = (parseInt(page) - 1) * parseInt(limit);
@@ -49,10 +50,10 @@ tournamentRouter.get('/', authenticate, async (req: AuthRequest, res: Response, 
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // POST /api/tournaments — ORGANIZATION + SUPER_ADMIN only
-tournamentRouter.post('/', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+tournamentRouter.post('/', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
     const body = createSchema.parse(req.body);
     const tournament = await prisma.tournament.create({
@@ -68,13 +69,14 @@ tournamentRouter.post('/', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMI
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // GET /api/tournaments/:id
-tournamentRouter.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+tournamentRouter.get('/:id', authenticate, h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const tournament = await prisma.tournament.findUnique({
-      where: { id: req.params.id },
+      where: { id },
       include: {
         auctions: { select: { id: true, name: true, mode: true, status: true, publicCode: true } },
         teams: true,
@@ -86,14 +88,15 @@ tournamentRouter.get('/:id', authenticate, async (req: AuthRequest, res: Respons
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // PATCH /api/tournaments/:id — ORGANIZATION + SUPER_ADMIN only
-tournamentRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+tournamentRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const body = createSchema.partial().parse(req.body);
     const tournament = await prisma.tournament.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         ...body,
         startDate: body.startDate ? new Date(body.startDate) : undefined,
@@ -104,14 +107,15 @@ tournamentRouter.patch('/:id', authenticate, requireRole('ORGANIZATION', 'SUPER_
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // DELETE /api/tournaments/:id — ORGANIZATION + SUPER_ADMIN only
-tournamentRouter.delete('/:id', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+tournamentRouter.delete('/:id', authenticate, requireRole('ORGANIZATION', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
-    await prisma.tournament.delete({ where: { id: req.params.id } });
+    const { id } = req.params as Record<string, string>;
+    await prisma.tournament.delete({ where: { id } });
     res.json({ success: true, message: 'Tournament deleted' });
   } catch (err) {
     next(err);
   }
-});
+}));

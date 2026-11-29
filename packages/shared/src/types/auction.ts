@@ -55,6 +55,7 @@ export interface LivePlayerSlot {
   sport: string;
   role?: string;
   country?: string;
+  isOverseas?: boolean;
   categoryId: string;
   categoryName: string;
   categoryColor: string;

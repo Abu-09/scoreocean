@@ -1,21 +1,21 @@
 import { Router, Response, NextFunction } from 'express';
 import { prisma } from '../lib/prisma';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { h } from '../utils/route-handler';
 
 export const analyticsRouter = Router();
 
 // GET /api/analytics/auction/:id — full auction analytics
-analyticsRouter.get('/auction/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+analyticsRouter.get('/auction/:id', authenticate, h(async (req, res, next) => {
   try {
-    const auctionId = req.params.id;
+    const { id: auctionId } = req.params as Record<string, string>;
 
     const [
       totalPlayers,
-      soldPlayers,
+      soldPlayersCount,
       unsoldPlayers,
       totalBids,
-      teams,
-      categoryBreakdown,
+      teamsRaw,
       topSales,
       bidTimeline,
     ] = await Promise.all([
@@ -31,12 +31,6 @@ analyticsRouter.get('/auction/:id', authenticate, async (req: AuthRequest, res: 
           },
         },
       }),
-      prisma.soldRecord.groupBy({
-        by: ['auctionId'],
-        where: { auctionId },
-        _sum: { soldAmount: true },
-        _count: true,
-      }),
       prisma.soldRecord.findMany({
         where: { auctionId },
         include: { player: { include: { category: true } }, team: true },
@@ -51,6 +45,9 @@ analyticsRouter.get('/auction/:id', authenticate, async (req: AuthRequest, res: 
       }),
     ]);
 
+    // Cast to any[] so we can safely access the included soldPlayers relation
+    const teams = teamsRaw as any[];
+
     const soldAmounts = await prisma.soldRecord.aggregate({
       where: { auctionId },
       _sum: { soldAmount: true },
@@ -64,14 +61,14 @@ analyticsRouter.get('/auction/:id', authenticate, async (req: AuthRequest, res: 
       data: {
         summary: {
           totalPlayers,
-          soldPlayers,
+          soldPlayers: soldPlayersCount,
           unsoldPlayers,
-          availablePlayers: totalPlayers - soldPlayers - unsoldPlayers,
+          availablePlayers: totalPlayers - soldPlayersCount - unsoldPlayers,
           totalBids,
-          totalSpent: soldAmounts._sum.soldAmount ?? 0,
-          avgSoldPrice: soldAmounts._avg.soldAmount ?? 0,
-          highestSale: soldAmounts._max.soldAmount ?? 0,
-          lowestSale: soldAmounts._min.soldAmount ?? 0,
+          totalSpent:   soldAmounts._sum?.soldAmount ?? 0,
+          avgSoldPrice: soldAmounts._avg?.soldAmount ?? 0,
+          highestSale:  soldAmounts._max?.soldAmount ?? 0,
+          lowestSale:   soldAmounts._min?.soldAmount ?? 0,
         },
         teams: teams.map((t) => ({
           id: t.id,
@@ -82,19 +79,18 @@ analyticsRouter.get('/auction/:id', authenticate, async (req: AuthRequest, res: 
           purseSpent: t.purseSpent,
           purseRemaining: t.purseRemaining,
           playerCount: t.playerCount,
-          players: t.soldPlayers.map((sp) => ({
-            name: sp.player.name,
-            category: sp.player.category?.name,
+          players: (t.soldPlayers as any[]).map((sp: any) => ({
+            name: sp.player?.name,
+            category: sp.player?.category?.name,
             soldAmount: sp.soldAmount,
-            role: sp.player.role,
+            role: sp.player?.role,
           })),
         })),
         topSales,
         bidTimeline,
-        categoryBreakdown,
       },
     });
   } catch (err) {
     next(err);
   }
-});
+}));

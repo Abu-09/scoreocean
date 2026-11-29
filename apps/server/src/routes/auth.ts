@@ -8,6 +8,7 @@ import { prisma } from '../lib/prisma';
 import { signToken } from '../utils/jwt';
 import { AppError } from '../middleware/error-handler';
 import { authenticate, AuthRequest } from '../middleware/auth';
+import { h } from '../utils/route-handler';
 
 export const authRouter = Router();
 
@@ -108,11 +109,9 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
   try {
     const body = registerSchema.parse(req.body);
 
-    // Check email uniqueness
     const existingEmail = await prisma.user.findUnique({ where: { email: body.email } });
     if (existingEmail) throw new AppError(409, 'Email address is already registered', 'DUPLICATE_EMAIL');
 
-    // Check phone uniqueness only when a phone was actually provided
     if (body.phone) {
       const existingPhone = await prisma.user.findUnique({ where: { phone: body.phone } });
       if (existingPhone) throw new AppError(409, 'Phone number is already in use', 'DUPLICATE_PHONE');
@@ -123,7 +122,6 @@ authRouter.post('/register', async (req: Request, res: Response, next: NextFunct
       data: {
         name: body.name,
         email: body.email,
-        // Only set phone when provided — avoids unique-null collision on MySQL
         ...(body.phone ? { phone: body.phone } : {}),
         passwordHash,
         role: body.role as any,
@@ -167,7 +165,7 @@ authRouter.post('/login', async (req: Request, res: Response, next: NextFunction
 
 // ─── Me ───────────────────────────────────────────────────────────────────────
 
-authRouter.get('/me', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+authRouter.get('/me', authenticate, h(async (req, res, next) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
@@ -178,7 +176,7 @@ authRouter.get('/me', authenticate, async (req: AuthRequest, res: Response, next
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // ─── Google OAuth Routes ──────────────────────────────────────────────────────
 

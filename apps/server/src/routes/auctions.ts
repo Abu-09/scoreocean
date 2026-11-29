@@ -7,6 +7,7 @@ import { generatePublicCode } from '../utils/code-generator';
 import { DEFAULT_AUCTION_SETTINGS } from '@scoreocean/shared';
 import { io } from '../index';
 import { SOCKET_EVENTS } from '@scoreocean/shared';
+import { h } from '../utils/route-handler';
 
 export const auctionRouter = Router();
 
@@ -37,7 +38,7 @@ const createSchema = z.object({
 });
 
 // GET /api/auctions
-auctionRouter.get('/', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.get('/', authenticate, h(async (req, res, next) => {
   try {
     const { tournamentId, status, mode } = req.query as Record<string, string>;
     const where: any = {};
@@ -57,10 +58,10 @@ auctionRouter.get('/', authenticate, async (req: AuthRequest, res: Response, nex
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // POST /api/auctions — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-auctionRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
     const body = createSchema.parse(req.body);
     const publicCode = generatePublicCode(body.name.slice(0, 4));
@@ -83,9 +84,9 @@ auctionRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 
     await prisma.playerCategory.createMany({
       data: [
         { auctionId: auction.id, name: 'Platinum', color: '#E5E4E2', baseBid: 500000, bidIncrement: 50000, sortOrder: 1 },
-        { auctionId: auction.id, name: 'Gold', color: '#FFD700', baseBid: 200000, bidIncrement: 20000, sortOrder: 2 },
-        { auctionId: auction.id, name: 'Silver', color: '#C0C0C0', baseBid: 100000, bidIncrement: 10000, sortOrder: 3 },
-        { auctionId: auction.id, name: 'Bronze', color: '#CD7F32', baseBid: 50000, bidIncrement: 5000, sortOrder: 4 },
+        { auctionId: auction.id, name: 'Gold',     color: '#FFD700', baseBid: 200000, bidIncrement: 20000, sortOrder: 2 },
+        { auctionId: auction.id, name: 'Silver',   color: '#C0C0C0', baseBid: 100000, bidIncrement: 10000, sortOrder: 3 },
+        { auctionId: auction.id, name: 'Bronze',   color: '#CD7F32', baseBid: 50000,  bidIncrement: 5000,  sortOrder: 4 },
       ],
     });
 
@@ -93,13 +94,14 @@ auctionRouter.post('/', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // GET /api/auctions/:id
-auctionRouter.get('/:id', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.get('/:id', authenticate, h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const auction = await prisma.auction.findUnique({
-      where: { id: req.params.id },
+      where: { id },
       include: {
         categories: { orderBy: { sortOrder: 'asc' } },
         teams: true,
@@ -113,24 +115,23 @@ auctionRouter.get('/:id', authenticate, async (req: AuthRequest, res: Response, 
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // PATCH /api/auctions/:id/settings — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-auctionRouter.patch('/:id/settings', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.patch('/:id/settings', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const settings = settingsSchema.parse(req.body);
     const auction = await prisma.auction.update({
-      where: { id: req.params.id },
+      where: { id },
       data: { settings: settings as any },
     });
 
-    // Broadcast settings change to all clients in the auction room
-    io.to(`auction:${req.params.id}`).emit(SOCKET_EVENTS.SETTINGS_UPDATED, { settings });
+    io.to(`auction:${id}`).emit(SOCKET_EVENTS.SETTINGS_UPDATED, { settings });
 
-    // Log the settings change
     await prisma.auctionLog.create({
       data: {
-        auctionId: req.params.id,
+        auctionId: id,
         userId: req.user!.id,
         eventType: 'SETTINGS_UPDATED',
         payload: settings as any,
@@ -141,65 +142,67 @@ auctionRouter.patch('/:id/settings', authenticate, requireRole('ORGANIZATION', '
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // PATCH /api/auctions/:id/mode — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-auctionRouter.patch('/:id/mode', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.patch('/:id/mode', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const { mode } = z.object({ mode: z.enum(['TRIAL', 'LIVE']) }).parse(req.body);
     const auction = await prisma.auction.update({
-      where: { id: req.params.id },
+      where: { id },
       data: { mode },
     });
     res.json({ success: true, data: { mode: auction.mode } });
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // PATCH /api/auctions/:id/status — ORGANIZATION + AUCTIONEER + SUPER_ADMIN
-auctionRouter.patch('/:id/status', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.patch('/:id/status', authenticate, requireRole('ORGANIZATION', 'AUCTIONEER', 'SUPER_ADMIN'), h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const { status } = z.object({
       status: z.enum(['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'COMPLETED', 'CANCELLED']),
     }).parse(req.body);
 
     const auction = await prisma.auction.update({
-      where: { id: req.params.id },
+      where: { id },
       data: {
         status,
-        ...(status === 'ACTIVE' ? { startTime: new Date() } : {}),
-        ...(status === 'COMPLETED' ? { endTime: new Date() } : {}),
+        ...(status === 'ACTIVE'    ? { startTime: new Date() } : {}),
+        ...(status === 'COMPLETED' ? { endTime: new Date() }   : {}),
       },
     });
 
-    // Broadcast to room
-    if (status === 'ACTIVE') io.to(`auction:${req.params.id}`).emit(SOCKET_EVENTS.AUCTION_STARTED, {});
-    if (status === 'PAUSED') io.to(`auction:${req.params.id}`).emit(SOCKET_EVENTS.AUCTION_PAUSED, {});
-    if (status === 'COMPLETED') io.to(`auction:${req.params.id}`).emit(SOCKET_EVENTS.AUCTION_ENDED, {});
+    if (status === 'ACTIVE')    io.to(`auction:${id}`).emit(SOCKET_EVENTS.AUCTION_STARTED, {});
+    if (status === 'PAUSED')    io.to(`auction:${id}`).emit(SOCKET_EVENTS.AUCTION_PAUSED,  {});
+    if (status === 'COMPLETED') io.to(`auction:${id}`).emit(SOCKET_EVENTS.AUCTION_ENDED,   {});
 
     res.json({ success: true, data: { status: auction.status } });
   } catch (err) {
     next(err);
   }
-});
+}));
 
 // GET /api/auctions/:id/summary
-auctionRouter.get('/:id/summary', authenticate, async (req: AuthRequest, res: Response, next: NextFunction) => {
+auctionRouter.get('/:id/summary', authenticate, h(async (req, res, next) => {
   try {
+    const { id } = req.params as Record<string, string>;
     const [auction, soldCount, unsoldCount, totalBids, teams] = await Promise.all([
-      prisma.auction.findUnique({ where: { id: req.params.id }, include: { categories: true } }),
-      prisma.auctionPlayer.count({ where: { auctionId: req.params.id, status: 'SOLD' } }),
-      prisma.auctionPlayer.count({ where: { auctionId: req.params.id, status: 'UNSOLD' } }),
-      prisma.bid.count({ where: { auctionId: req.params.id } }),
+      prisma.auction.findUnique({ where: { id }, include: { categories: true } }),
+      prisma.auctionPlayer.count({ where: { auctionId: id, status: 'SOLD' } }),
+      prisma.auctionPlayer.count({ where: { auctionId: id, status: 'UNSOLD' } }),
+      prisma.bid.count({ where: { auctionId: id } }),
       prisma.team.findMany({
-        where: { auctionId: req.params.id },
+        where: { auctionId: id },
         include: { soldPlayers: { include: { player: { include: { category: true } } } } },
       }),
     ]);
 
     const soldRecords = await prisma.soldRecord.aggregate({
-      where: { auctionId: req.params.id },
+      where: { auctionId: id },
       _sum: { soldAmount: true },
       _avg: { soldAmount: true },
       _max: { soldAmount: true },
@@ -212,13 +215,13 @@ auctionRouter.get('/:id/summary', authenticate, async (req: AuthRequest, res: Re
         soldCount,
         unsoldCount,
         totalBids,
-        totalSpent: soldRecords._sum.soldAmount ?? 0,
-        avgSoldPrice: soldRecords._avg.soldAmount ?? 0,
-        highestSale: soldRecords._max.soldAmount ?? 0,
+        totalSpent:   soldRecords._sum?.soldAmount ?? 0,
+        avgSoldPrice: soldRecords._avg?.soldAmount ?? 0,
+        highestSale:  soldRecords._max?.soldAmount ?? 0,
         teams,
       },
     });
   } catch (err) {
     next(err);
   }
-});
+}));
